@@ -122,6 +122,8 @@ def _scan_nested(path, ext, depth):
         if "is_malicious" not in res and "verdict" not in res:
             return "UNKNOWN", "unrecognized scanner result"
         mal = bool(res.get("is_malicious")) or res.get("verdict") in ("MALICIOUS", "SUSPICIOUS")
+        if not mal and res.get("error"):
+            return "UNKNOWN", str(res["error"])
         why = "; ".join(res.get("reasons", [])) or str(res.get("summary", ""))
     else:
         mal, why = res[0], str(res[1])
@@ -138,6 +140,11 @@ def inspect_zip(path, depth=0):
             if _unsafe_name(i.filename):
                 return "MALICIOUS", "HIGH", "ZIP", f"Archive Policy Violation: path traversal entry {i.filename!r}"
         if any(i.flag_bits & 0x41 for i in infos):
+            pickle_zip = os.path.splitext(path)[1].lower() in (".pt", ".pth", ".ckpt", ".pkl", ".pickle") or any(
+                i.filename.lower().endswith((".pkl", ".pickle")) for i in infos
+            )
+            if pickle_zip and any(not i.is_dir() and i.flag_bits & 0x1 for i in infos):
+                return "MALICIOUS", "HIGH", "ZIP", "Spoofed ZIP encryption bit / archive evasion"
             return None  # encrypted/flag-spoofed: let existing bit-flip defence handle it
         if sum(i.file_size for i in infos) > MAX_TOTAL_UNCOMPRESSED:
             return "MALICIOUS", "HIGH", "ZIP", "Archive Policy Violation: declared uncompressed size exceeds limit"

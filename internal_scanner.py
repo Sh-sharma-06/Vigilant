@@ -47,8 +47,6 @@ def is_truncated_inert_stream(data):
     return False
 
 def scan_opcodes(data):
-    if is_truncated_inert_stream(data):
-        return False, None
     string_stack = []
     try:
         for op, arg, pos in pickletools.genops(data):
@@ -58,7 +56,7 @@ def scan_opcodes(data):
                     mod, name = parts[0], parts[1]
                     base_mod = mod.split('.')[0]
                     if base_mod in RESTRICTED_MODULES or (base_mod in ('builtins', '__builtin__') and name in RESTRICTED_BUILTINS):
-                        return True, f"Hostile static GLOBAL -> {mod}.{name}"
+                        return True, f"Hostile static GLOBAL -> {mod}.{name}", False
             elif op.name in ('UNICODE', 'BINUNICODE', 'SHORT_BINUNICODE', 'STRING', 'BINSTRING', 'SHORT_BINSTRING'):
                 val = arg if isinstance(arg, str) else arg.decode('utf-8', 'ignore')
                 string_stack.append(val)
@@ -68,9 +66,10 @@ def scan_opcodes(data):
                 mod, name = string_stack[-2], string_stack[-1]
                 base_mod = mod.split('.')[0]
                 if base_mod in RESTRICTED_MODULES or (base_mod in ('builtins', '__builtin__') and name in RESTRICTED_BUILTINS):
-                    return True, f"Hostile static STACK_GLOBAL -> {mod}.{name}"
-    except: pass
-    return False, None
+                    return True, f"Hostile static STACK_GLOBAL -> {mod}.{name}", False
+    except (ValueError, EOFError, OverflowError):
+        return False, None, True
+    return False, None, False
 
 class MockClass:
     def __init__(self, *args, **kwargs): pass
@@ -124,40 +123,55 @@ def run():
     try:
         streams = []
         if zipfile.is_zipfile(path):
+            zip_evasion = "Spoofed ZIP encryption bit / archive evasion"
             with zipfile.ZipFile(path, 'r') as z:
-                for n in z.namelist():
-                    if not n.endswith('/'):
-                        try:
-                            streams.append(z.read(n))
-                        except RuntimeError as re_err:
-                            if "encrypted" in str(re_err).lower() or "password" in str(re_err).lower():
-                                with _orig_open(path, 'rb') as rf:
-                                    raw_zip = rf.read()
-                                if any(s in raw_zip for s in (b"posix", b"system", b"builtins", b"__builtin__", b"eval", b"subprocess")):
-                                    raise Exception("ZIP 0x1 encryption flag spoofing detected")
-                                continue
-                            raise re_err
-            if not streams:
-                os.dup2(old_out, 1); os.dup2(old_err, 2)
-                return {"verdict": "BENIGN", "summary": "Encrypted archive (inert without password)"}
+                members = [info for info in z.infolist() if not info.is_dir()]
+                if any(info.flag_bits & 0x1 for info in members):
+                    raise RuntimeError(zip_evasion)
+                for info in members:
+                    try:
+                        data = z.read(info)
+                    except (zipfile.BadZipFile, RuntimeError) as exc:
+                        raise RuntimeError(zip_evasion) from exc
+                    streams.append((data, info.filename.lower().endswith((".pkl", ".pickle"))))
         else:
-            with _orig_open(path, 'rb') as f: streams = [f.read()]
+            with _orig_open(path, 'rb') as f:
+                streams = [(f.read(), True)]
 
-        valid_streams = [s for s in streams if not is_truncated_inert_stream(s)]
-        if not valid_streams:
-            os.dup2(old_out, 1); os.dup2(old_err, 2)
-            return {"verdict": "BENIGN", "summary": "Corrupted/truncated stream (no executable opcodes)"}
-
-        for s in valid_streams:
-            bad, reason = scan_opcodes(s)
+        valid_streams = []
+        corrupt_pickle = False
+        has_named_pickle = any(named for _, named in streams)
+        for data, named in streams:
+            expects_pickle = named or not has_named_pickle
+            if not expects_pickle and is_truncated_inert_stream(data):
+                continue
+            bad, reason, malformed = scan_opcodes(data)
             if bad: THREAT_DETECTED = reason
+            if expects_pickle and malformed:
+                corrupt_pickle = True
+                continue
+            valid_streams.append((data, expects_pickle))
+
+        if not valid_streams:
+            if THREAT_DETECTED:
+                raise RuntimeError(THREAT_DETECTED)
+            os.dup2(old_out, 1); os.dup2(old_err, 2)
+            return {"verdict": "SUSPICIOUS", "summary": "Corrupted, truncated, or empty pickle stream"}
 
         AUDIT_ACTIVE = True
-        for s in valid_streams:
-            unp = GhostUnpickler(io.BytesIO(s))
+        for data, expects_pickle in valid_streams:
+            unp = GhostUnpickler(io.BytesIO(data))
+            loaded = False
             while True:
-                try: deep_fuzz(unp.load())
+                try:
+                    obj = unp.load()
+                    loaded = True
+                    deep_fuzz(obj)
                 except (EOFError, StopIteration): break
+                except pickle.UnpicklingError:
+                    if expects_pickle and not loaded:
+                        corrupt_pickle = True
+                    break
                 except Exception: break
 
         atexit._run_exitfuncs()
@@ -171,6 +185,8 @@ def run():
         if THREAT_DETECTED: raise Exception(THREAT_DETECTED)
 
         os.dup2(old_out, 1); os.dup2(old_err, 2)
+        if corrupt_pickle:
+            return {"verdict": "SUSPICIOUS", "summary": "Corrupted/truncated pickle stream"}
         return {"verdict": "BENIGN", "summary": "Clean execution"}
     except Exception as e:
         AUDIT_ACTIVE = False

@@ -281,6 +281,16 @@ def detonate_in_container(model_path):
                 "summary": f"Static {true_fmt} AST Scanner: {reasons_str}",
                 "error": None,
             }
+        error = mf_res.get("error")
+        if error:
+            return {
+                "model_name": filename,
+                "format": true_fmt,
+                "verdict": "ERROR",
+                "confidence": "LOW",
+                "summary": error,
+                "error": error,
+            }
         return {
             "model_name": filename,
             "format": true_fmt,

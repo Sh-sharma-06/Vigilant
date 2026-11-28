@@ -130,6 +130,8 @@ def scan_hdf5(file_path: str) -> Dict[str, Any]:
                         raw = raw.decode("utf-8", errors="ignore")
                     cfg = json.loads(raw)
                     _walk_keras_config(cfg, findings)
+    except (ImportError, ModuleNotFoundError) as exc:
+        return {"is_malicious": False, "error": f"Missing dependency: {exc}", "reasons": []}
     except Exception as e:
         return {"is_malicious": True, "reasons": [f"Malformed HDF5 container: {str(e)}"]}
 
@@ -280,6 +282,8 @@ def scan_onnx(file_path: str) -> Dict[str, Any]:
                     f"{domain}::{node.op_type}"
                 )
 
+    except (ImportError, ModuleNotFoundError) as exc:
+        return {"is_malicious": False, "error": f"Missing dependency: {exc}", "reasons": []}
     except Exception as exc:
         return {
             "is_malicious": False,
@@ -547,6 +551,8 @@ def _verify_jinja_ast(template_str, findings, suspicious_notes):
                 if reason not in findings:
                     findings.append(reason)
 
+    except (ImportError, ModuleNotFoundError):
+        raise
     except Exception as exc:
         suspicious_notes.append(
             "Non-standard GGUF chat template syntax: "
@@ -558,6 +564,7 @@ def scan_gguf(file_path: str) -> Dict[str, Any]:
 
     findings = []
     suspicious_notes = []
+    dependency_error = None
 
     try:
         file_size = os.path.getsize(file_path)
@@ -607,11 +614,14 @@ def scan_gguf(file_path: str) -> Dict[str, Any]:
             )
 
             for template in templates:
-                _verify_jinja_ast(
-                    template,
-                    findings,
-                    suspicious_notes
-                )
+                try:
+                    _verify_jinja_ast(
+                        template,
+                        findings,
+                        suspicious_notes
+                    )
+                except (ImportError, ModuleNotFoundError) as exc:
+                    dependency_error = f"Missing dependency: {exc}"
 
     except Exception as exc:
         return {
@@ -621,6 +631,9 @@ def scan_gguf(file_path: str) -> Dict[str, Any]:
                 f"Malformed or unreadable GGUF: {str(exc)[:160]}"
             ],
         }
+
+    if dependency_error and not findings:
+        return {"is_malicious": False, "error": dependency_error, "reasons": []}
 
     return {
         "is_malicious": bool(findings),
