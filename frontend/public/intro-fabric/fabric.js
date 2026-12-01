@@ -69,8 +69,17 @@
   const glyphCenterY = 282;
 
   wordContext.setTransform(2, 0, 0, 2, -536, -436);
-  wordContext.fillStyle = cream;
-  for (const letter of letters) wordContext.fill(letter, "evenodd");
+  const staticGlass = wordContext.createLinearGradient(0, 220, 0, 320);
+  staticGlass.addColorStop(0, "rgba(246, 228, 198, 0.80)");
+  staticGlass.addColorStop(0.5, "rgba(226, 198, 160, 0.58)");
+  staticGlass.addColorStop(1, "rgba(242, 220, 186, 0.72)");
+  wordContext.fillStyle = staticGlass;
+  wordContext.strokeStyle = "rgba(255, 246, 230, 0.88)";
+  wordContext.lineWidth = 1.4;
+  for (const letter of letters) {
+    wordContext.fill(letter, "evenodd");
+    wordContext.stroke(letter);
+  }
 
   const timeline = {
     shrink: 0.49, threeQuarter: 1.57, fill: 1.86, formed: 2.14,
@@ -267,12 +276,20 @@
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.translate(-sourceX, -sourceY);
-    ctx.fillStyle = cream;
+    const glassGrad = ctx.createLinearGradient(0, 220, 0, 320);
+    glassGrad.addColorStop(0, "rgba(246, 228, 198, 0.80)");
+    glassGrad.addColorStop(0.5, "rgba(226, 198, 160, 0.58)");
+    glassGrad.addColorStop(1, "rgba(242, 220, 186, 0.72)");
+    ctx.fillStyle = glassGrad;
     if (glow > 0) {
-      ctx.shadowColor = "rgba(255,211,157," + (0.84 * glow) + ")";
-      ctx.shadowBlur = 44 * glow * introCanvas.width / width;
+      ctx.shadowColor = "rgba(255,211,157," + (0.75 * glow) + ")";
+      ctx.shadowBlur = 40 * glow * introCanvas.width / width;
     }
     ctx.fill(glyph, "evenodd");
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255, 246, 230, 0.88)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke(glyph);
     ctx.restore();
   }
 

@@ -56,8 +56,3 @@ server.log
 workstation.log
 dev.log
 3002
-
-db/custom.db
-.zscripts/dev.pid
-tool-results/
-upload/

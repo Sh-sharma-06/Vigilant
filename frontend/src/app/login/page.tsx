@@ -44,7 +44,7 @@ export default function LoginPage() {
       setTimeout(() => {
         setLoading(false)
         setResetSent(true)
-      }, 550)
+      }, 0)
       return
     }
 
@@ -68,7 +68,7 @@ export default function LoginPage() {
     setTimeout(() => {
       setLoading(false)
       completeAuth(email.trim(), fullName.trim() || email.split('@')[0], 'email')
-    }, 550)
+    }, 0)
   }
 
   const handleSSO = (provider: 'Google' | 'Apple' | 'GitHub') => {
@@ -77,7 +77,7 @@ export default function LoginPage() {
     setTimeout(() => {
       setSsoProvider(null)
       completeAuth(`user@${provider.toLowerCase()}.vigilant.ai`, `${provider} User`, provider.toLowerCase())
-    }, 600)
+    }, 0)
   }
 
   const inputStyle: React.CSSProperties = {
