@@ -51,7 +51,7 @@ def sniff_format(path: str) -> str:
         return "SAVEDMODEL"
     """Identify the container from the first 16 bytes (extension ignored)."""
     with open(path, "rb") as fh:
-        head = fh.read(16)
+        head = fh.read(264)
 
     if not head:
         return "UNKNOWN"
@@ -155,7 +155,7 @@ def dispatch(path: str,
                 if engine.active:
                     engine.stop()
                 honeypot_summary = engine.summary()
-                telemetry = list(engine.telemetry)
+                telemetry = list(engine.telemetry) + behavior_sim.drain_events()
         else:
             runner_report = behavior_sim.run_sessions(lambda: _run_sandbox(sandbox_runner, path))
             telemetry = behavior_sim.drain_events()
@@ -193,10 +193,17 @@ def dispatch(path: str,
         v = str(res.get("verdict", "BENIGN")).upper()
         verdict = "MALICIOUS" if v == "MALICIOUS" else ("SUSPICIOUS" if v == "SUSPICIOUS" else "BENIGN")
         return {
+            "model_name": name,
             "verdict": verdict,
             "confidence": "HIGH",
             "format": "PROTOTENSOR",
+            "attack_vector": "SAVEDMODEL_OP" if verdict != "BENIGN" else "NONE",
             "summary": res.get("summary") or ("Dangerous TensorFlow op detected" if verdict != "BENIGN" else "no dangerous ops found"),
+            "technical_details": {
+                "decided_by": "savedmodel_pb_scanner",
+                "protobuf_scan": res,
+                "findings": res.get("findings", []),
+            },
             "features": {
                 "decided_by": "savedmodel_pb_scanner",
                 "protobuf_scan": res,

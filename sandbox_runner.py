@@ -14,8 +14,11 @@ warnings.filterwarnings("ignore", category=UserWarning)
 socket.setdefaulttimeout(1.0) 
 
 # Neutralize the anti-sandbox suicide pills
+class AntiSandboxExit(BaseException):
+    pass
+
 def lethal_exit(code=0):
-    raise PermissionError(f"Vigilant Honeypot: Blocked anti-sandbox exit({code})")
+    raise AntiSandboxExit(f"Vigilant Honeypot: Blocked anti-sandbox exit({code})")
 
 sys.exit = lethal_exit
 os._exit = lethal_exit
@@ -130,7 +133,20 @@ def run_sandbox(model_path):
             "technical_details": {} 
         }
 
+    except AntiSandboxExit as e:
+        print(f"Blocked anti-sandbox exit: {e}")
+        return {
+            "model_name": os.path.basename(model_path),
+            "format": "PICKLE",
+            "verdict": "MALICIOUS",
+            "confidence": "HIGH",
+            "attack_vector": "ANTI_SANDBOX_EXIT",
+            "summary": str(e),
+            "technical_details": {}
+        }
     except BaseException as e:
+        if type(e).__name__ == "HoneytokenExfiltrationAlert":
+            raise
         # BaseException catches SystemExit calls from malware that bypass the lambda patch
         print(f"Load or fuzzing failed: {e}")
         return {

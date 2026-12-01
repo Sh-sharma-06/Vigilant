@@ -127,12 +127,13 @@ def static_verdict(path: str) -> Dict[str, Any]:
 _PROCESS = {"AUDIT_PROCESS"}
 _NETWORK = {"SOCKET_CONNECT", "AUDIT_NETWORK", "URLLIB_OPEN", "HTTP_REQUEST"}
 _RECON = {"RECON_FILE_INTERCEPT", "RECON_ENV_INTERCEPT", "AUDIT_OPEN"}
+_EVASION = {"ANTI_SANDBOX_EXIT"}
 
 
 def escalate(telemetry: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Any blocked process spawn, network attempt or credential recon = MALICIOUS.
     A model checkpoint has no reason to do any of these while loading."""
-    buckets = {"PROCESS_EXEC": [], "NETWORK_EGRESS": [], "CREDENTIAL_RECON": []}
+    buckets = {"PROCESS_EXEC": [], "NETWORK_EGRESS": [], "CREDENTIAL_RECON": [], "ANTI_SANDBOX_EXIT": []}
     for ev in telemetry or []:
         name = ev.get("event")
         if name in _PROCESS:
@@ -141,7 +142,9 @@ def escalate(telemetry: List[Dict[str, Any]]) -> Dict[str, Any]:
             buckets["NETWORK_EGRESS"].append(ev)
         elif name in _RECON:
             buckets["CREDENTIAL_RECON"].append(ev)
-    for vector in ("PROCESS_EXEC", "NETWORK_EGRESS", "CREDENTIAL_RECON"):
+        elif name in _EVASION:
+            buckets["ANTI_SANDBOX_EXIT"].append(ev)
+    for vector in ("PROCESS_EXEC", "NETWORK_EGRESS", "CREDENTIAL_RECON", "ANTI_SANDBOX_EXIT"):
         if buckets[vector]:
             return _result("MALICIOUS", vector,
                            f"honeypot recorded {len(buckets[vector])} "

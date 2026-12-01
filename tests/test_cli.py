@@ -17,7 +17,7 @@ from contextlib import redirect_stdout, redirect_stderr
 
 import vigilant
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="vigilant_cli_")
 passed = failed = skipped = 0
 

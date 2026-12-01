@@ -23,7 +23,7 @@ import zipfile
 from verdict_policy import apply_policy, classify_target, static_verdict
 from model_dispatcher import sniff_format
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="vigilant_test_")
 passed = failed = 0
 

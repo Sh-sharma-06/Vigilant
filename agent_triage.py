@@ -102,7 +102,8 @@ def triage(req: dict) -> dict:
         engine = f"ollama:{MODEL}"
         if raw_llm:
             try:
-                parsed = json.loads(raw_llm)
+                cand = json.loads(raw_llm)
+                parsed = cand if isinstance(cand, dict) and cand.get("classification") else None
             except Exception:
                 parsed = None
 
@@ -136,7 +137,7 @@ def triage(req: dict) -> dict:
             }
 
     # Monotonic Safety Guardrail: LLM can NEVER override a deterministic MALICIOUS verdict
-    if verdict == "malicious":
+    if verdict in ("malicious", "blocked"):
         parsed["classification"] = "CONFIRMED_MALICIOUS"
         parsed["auto_allowlist_candidate"] = False
 

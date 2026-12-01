@@ -18,7 +18,7 @@ import time
 
 import behavior_sim
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="vigilant_behavior_")
 passed = failed = 0
 

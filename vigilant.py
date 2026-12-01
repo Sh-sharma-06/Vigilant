@@ -47,8 +47,8 @@ DEFAULTS: Dict[str, Any] = {
     "terminated_is_malicious": False,  # True: a sandbox that dies without an answer counts as MALICIOUS
 }
 
-INNER_COMMAND = ("mkdir -p /work && cp -r /src/. /work/ && cd /work && "
-                 "rm -rf vigilant_cache && python vigilant_one.py /model/input --no-cache")
+INNER_COMMAND = ("mkdir -p /work && cp -r /src/*.py /src/inspectors /src/interceptors /work/ && "
+                 "cd /work && python vigilant_one.py /model/input --no-cache")
 INFRA_MARKERS = ("Cannot connect to the Docker daemon", "permission denied while trying to connect",
                  "Unable to find image", "pull access denied", "Is the docker daemon running",
                  "error during connect")
