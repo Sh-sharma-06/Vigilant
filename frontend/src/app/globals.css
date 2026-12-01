@@ -1,0 +1,732 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-jbmono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* ---------------------------------------------------------------- */
+  /* Premium muted-glass status palettes                              */
+  /* Override Tailwind's emerald / amber so every existing            */
+  /* text-emerald-*, bg-emerald-*, border-amber-* class automatically */
+  /* renders in a sophisticated, non-traffic-light tone.             */
+  /* ---------------------------------------------------------------- */
+  /* Safe — muted sky-mint (replaces AI green) */
+  --color-emerald-100: #d2e3e8;
+  --color-emerald-200: #aecdd5;
+  --color-emerald-300: #8fbac4;
+  --color-emerald-400: #6fa9b8;
+  --color-emerald-500: #5a98a6;
+  /* Review — muted champagne/sand (replaces AI yellow) */
+  --color-amber-100: #e7d9b8;
+  --color-amber-200: #d8c193;
+  --color-amber-300: #c9a86a;
+  --color-amber-400: #b8965a;
+  --color-amber-500: #a8854a;
+  /* Blocked — muted rose (replaces AI red / bright rose) */
+  --color-rose-200: #d4969e;
+  --color-rose-300: #c87a86;
+  --color-rose-400: #b86c78;
+  --color-red-300: #d4969e;
+  --color-red-400: #c87a86;
+  --color-red-500: #c87a86;
+  --color-red-600: #b86c78;
+}
+
+/* ------------------------------------------------------------------ */
+/* Obsidian Glass — theme tokens                                       */
+/* Absolute deep black, neutral glass, one refined indigo accent.     */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --radius: 1rem;
+
+  --background: #050506;
+  --foreground: #eef0f3;
+  --card: rgba(255, 255, 255, 0.045);
+  --card-foreground: #eef0f3;
+  --popover: #0c0c10;
+  --popover-foreground: #eef0f3;
+  --primary: #0ea5e9;
+  --primary-foreground: #050506;
+  --secondary: rgba(255, 255, 255, 0.07);
+  --secondary-foreground: #eef0f3;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: rgba(238, 240, 243, 0.55);
+  --accent: rgba(255, 255, 255, 0.09);
+  --accent-foreground: #eef0f3;
+  --destructive: #c87a86;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.11);
+  --ring: rgba(14, 165, 233, 0.52);
+  --chart-1: #7dd3fc;
+  --chart-2: #8fbac4;
+  --chart-3: #c9a86a;
+  --chart-4: rgba(255, 255, 255, 0.35);
+  --chart-5: rgba(255, 255, 255, 0.18);
+  --sidebar: rgba(255, 255, 255, 0.035);
+  --sidebar-foreground: #eef0f3;
+  --sidebar-primary: #0ea5e9;
+  --sidebar-primary-foreground: #050506;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #eef0f3;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --sidebar-ring: rgba(14, 165, 233, 0.52);
+
+  /* Semantic accent variables used by glass primitives + FX */
+  --accent: #0ea5e9;
+  --accent-soft: #7dd3fc;
+  --accent-deep: #0369a1;
+  --fg: #eef0f3;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    color: var(--foreground);
+    background-color: #050506;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: rgba(14, 165, 233, 0.30);
+    color: #eef0f3;
+  }
+  /* Display face for titles — Space Grotesk carries every heading,
+     the body stays on Inter, metrics/code on JetBrains Mono */
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+  /* Crisp, premium focus ring — interactive elements only */
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid rgba(56, 189, 248, 0.55);
+    outline-offset: 1px;
+    border-radius: inherit;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Ambient scene — fine grid + two slow aurora orbs + grain + vignette */
+/* GPU-cheap: only transform/opacity animate; blur kept modest.        */
+/* ------------------------------------------------------------------ */
+
+.bg-scene {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
+
+/* ═══ VIGILANT SIDEBAR LIQUID GLASS (@ybouane/liquidglass) ═══ */
+.vigilant-sidebar-root {
+  position: relative;
+  isolation: isolate;
+}
+
+.vigilant-sidebar-backdrop {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(21, 61, 107, 0.32), transparent 52%),
+    radial-gradient(circle at 78% 76%, rgba(11, 36, 66, 0.36), transparent 56%),
+    linear-gradient(155deg, rgba(5, 19, 36, 0.72), rgba(2, 7, 16, 0.88));
+}
+
+.vigilant-sidebar-slab {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  border-radius: 24px;
+  color: #eef0f3;
+}
+
+.vigilant-sidebar-fallback .vigilant-sidebar-slab {
+  background: rgba(5, 13, 24, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: 0 20px 50px rgba(2, 7, 16, 0.55);
+}
+
+
+
+
+/* ═══ GLOBAL CLEAR REFRACTIVE LIQUID GLASS + HOVER GLOW + TRANSPARENT SCROLLBAR ═══ */
+.glass,
+.topbar-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.025) 0%,
+    rgba(255, 255, 255, 0.005) 45%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+  backdrop-filter: blur(2.5px) url(#lg-filter) saturate(1.45) brightness(1.06);
+  -webkit-backdrop-filter: blur(5px) saturate(1.5) brightness(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.02),
+    0 12px 36px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Get Extension, Get API, Upload File, and all modal/drawer windows */
+.glass-deep,
+[role="dialog"],
+[role="listbox"],
+[role="menu"],
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"] {
+  background: linear-gradient(
+    145deg,
+    rgba(8, 18, 34, 0.34) 0%,
+    rgba(2, 7, 16, 0.42) 100%
+  ) !important;
+  backdrop-filter: blur(4px) url(#lg-filter) saturate(1.45) brightness(1.04);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5) brightness(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.03),
+    0 20px 54px rgba(0, 0, 0, 0.50) !important;
+}
+
+/* Fast GPU-composited liquid glass for inner capsules, pills, and action buttons */
+.btn-glass,
+.glass-pill,
+.glass-soft,
+.glass-chip {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.005) 100%
+  ) !important;
+  backdrop-filter: blur(6px) saturate(1.45) brightness(1.05);
+  -webkit-backdrop-filter: blur(6px) saturate(1.45) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+    0 4px 16px rgba(0, 0, 0, 0.22) !important;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.14s ease !important;
+}
+
+button.btn-glass:hover,
+a.btn-glass:hover,
+button.glass-pill:hover,
+button.glass-soft:hover,
+.btn-glass:hover,
+.sidebar-file-tile:hover {
+  background: linear-gradient(
+    145deg,
+    rgba(56, 189, 248, 0.12) 0%,
+    rgba(139, 92, 246, 0.09) 100%
+  ) !important;
+  border-color: rgba(125, 211, 252, 0.45) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(186, 230, 253, 0.35),
+    0 0 22px -3px rgba(56, 189, 248, 0.48),
+    0 0 16px -2px rgba(139, 92, 246, 0.38) !important;
+}
+
+/* Fast GPU liquid glass file tiles in the sidebar */
+.sidebar-file-tile {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.02) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.45) brightness(1.05);
+  -webkit-backdrop-filter: blur(6px) saturate(1.45) brightness(1.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.09),
+    0 4px 14px rgba(0, 0, 0, 0.20);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.14s ease;
+}
+
+.sidebar-file-tile[aria-current="true"] {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.18) 0%,
+    rgba(139, 92, 246, 0.14) 100%
+  ) !important;
+  border: 1px solid rgba(147, 197, 253, 0.52) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.45),
+    inset 0 0 14px rgba(56, 189, 248, 0.14),
+    0 0 20px -4px rgba(56, 189, 248, 0.40),
+    0 0 14px -3px rgba(139, 92, 246, 0.32) !important;
+}
+
+.nice-scroll {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.nice-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+.menu-liquid [role="option"]:hover,
+.menu-liquid [role="option"][data-highlighted] {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.16) 0%,
+    rgba(139, 92, 246, 0.12) 100%
+  ) !important;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.35);
+}
+
+.menu-liquid {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.01) 50%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+  backdrop-filter: blur(26px) url(#lg-filter-login) saturate(1.65) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.65) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.07),
+    0 20px 54px rgba(0, 0, 0, 0.45) !important;
+}
+
+.btn-liquid {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.16) 0%,
+    rgba(139, 92, 246, 0.14) 100%
+  ) !important;
+  backdrop-filter: blur(6px) saturate(1.5) brightness(1.06);
+  -webkit-backdrop-filter: blur(6px) saturate(1.5) brightness(1.06);
+  border: 1px solid rgba(147, 197, 253, 0.32) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 6px 20px rgba(0, 0, 0, 0.28) !important;
+}
+
+.runs-dropdown-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(6, 9, 16, 0.88) 0%,
+    rgba(2, 4, 9, 0.94) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.4) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 20px rgba(255, 255, 255, 0.03),
+    0 20px 54px rgba(0, 0, 0, 0.75) !important;
+}
+
+.runs-dropdown-glass [role="option"]:hover,
+.runs-dropdown-glass [role="option"][data-highlighted] {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.18) 0%,
+    rgba(139, 92, 246, 0.14) 100%
+  ) !important;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.35);
+}
+
+/* Smooth 60fps GPU-composited slide for Inspect Technical Evidence drawer */
+.evidence-drawer-smooth {
+  background: linear-gradient(
+    145deg,
+    rgba(6, 14, 28, 0.12) 0%,
+    rgba(2, 6, 14, 0.20) 100%
+  ) !important;
+  backdrop-filter: blur(8px) saturate(1.55) brightness(1.01) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.55) brightness(1.01) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-top-left-radius: 24px !important;
+  border-bottom-left-radius: 24px !important;
+  box-shadow:
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    -18px 0 54px rgba(0, 0, 0, 0.45) !important;
+  will-change: transform, opacity;
+  contain: layout paint style;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.evidence-drawer-smooth[data-state="open"] {
+  animation-duration: 280ms !important;
+}
+
+.evidence-drawer-smooth[data-state="closed"] {
+  animation-duration: 210ms !important;
+}
+
+.evidence-drawer-refractive {
+  background: linear-gradient(
+    145deg,
+    rgba(6, 14, 28, 0.08) 0%,
+    rgba(3, 8, 18, 0.14) 55%,
+    rgba(2, 6, 14, 0.18) 100%
+  ) !important;
+  backdrop-filter: blur(3px) url(#lg-filter-login) saturate(1.65) brightness(1.02) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.65) brightness(1.02) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.15),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.10),
+    -20px 0 56px rgba(0, 0, 0, 0.46) !important;
+}
+
+/* High-refraction liquid glass for Upload File, Get Extension, and Get API modals */
+[role="dialog"]:not(.evidence-drawer-smooth) {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.025) 0%,
+    rgba(255, 255, 255, 0.005) 45%,
+    rgba(4, 10, 22, 0.14) 100%
+  ) !important;
+  backdrop-filter: blur(8px) url(#lg-filter-login) saturate(1.7) brightness(1.03) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.04),
+    0 24px 64px rgba(0, 0, 0, 0.52) !important;
+}
+
+/* Sleek ultra-transparent liquid glass buttons inside modals */
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-liquid,
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-glass {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0.01) 60%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+  backdrop-filter: blur(10px) saturate(1.75) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.75) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #eef0f3 !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
+    0 4px 16px rgba(0, 0, 0, 0.24) !important;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease !important;
+}
+
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-liquid {
+  background: linear-gradient(
+    180deg,
+    rgba(56, 189, 248, 0.12) 0%,
+    rgba(99, 102, 241, 0.06) 60%,
+    rgba(56, 189, 248, 0.02) 100%
+  ) !important;
+  border-color: rgba(125, 211, 252, 0.30) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 0 rgba(125, 211, 252, 0.14),
+    0 6px 20px rgba(0, 0, 0, 0.28) !important;
+}
+
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-liquid:hover,
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-glass:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.03) 60%,
+    rgba(255, 255, 255, 0.01) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
+    0 8px 24px rgba(0, 0, 0, 0.34) !important;
+  transform: translateY(-1px);
+}
+
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-liquid:active,
+[role="dialog"]:not(.evidence-drawer-smooth) .btn-glass:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Subtle bottom light-grey to top pure-white gradient for big dashboard titles & filenames */
+.title-silver-gradient {
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e5e9f0 38%,
+    #6b7485 100%
+  ) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  font-weight: 700 !important;
+  display: inline-block;
+}
+
+/* === VIGILANT_DASH_REFRACT_START === */
+/* Exact Scanned Files glass slab effect mirrored to all dashboard slabs */
+.glass,
+.topbar-glass {
+  background: rgba(255, 255, 255, 0) !important;
+  backdrop-filter: blur(1.5px) url(#lg-filter) blur(2.5px) saturate(1.45) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(4px) saturate(1.5) brightness(1.06) !important;
+  border: 0 !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 6px rgba(255, 255, 255, 0.02),
+    0 8px 32px rgba(0, 0, 0, 0.28) !important;
+}
+
+.glass::before,
+.glass::after,
+.topbar-glass::before,
+.topbar-glass::after {
+  content: none !important;
+}
+/* === VIGILANT_DASH_REFRACT_END === */
+
+/* === VIGILANT_UX_SNAPPY_START === */
+/* 1. Finger pointer on all interactive controls */
+a,
+button,
+summary,
+select,
+label[for],
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+[role="checkbox"],
+[role="switch"],
+[role="listitem"][tabindex],
+[data-slot="button"],
+[data-slot="dialog-close"],
+[data-slot="sheet-close"],
+[data-slot="tabs-trigger"],
+[data-slot="select-trigger"],
+[data-slot="dropdown-menu-item"],
+.cursor-pointer {
+  cursor: pointer !important;
+}
+
+button:disabled,
+[aria-disabled="true"],
+[data-disabled] {
+  cursor: not-allowed !important;
+}
+
+/* 2. Expanded invisible hit area for close (×), clear, remove, and compact icon buttons */
+button[aria-label*="close" i],
+button[aria-label*="clear" i],
+button[aria-label*="dismiss" i],
+button[aria-label*="remove" i],
+button[aria-label*="delete" i],
+button[aria-label*="cancel" i],
+[data-slot="dialog-close"],
+[data-slot="sheet-close"],
+button:has(> svg:only-child) {
+  position: relative;
+}
+
+button[aria-label*="close" i]::after,
+button[aria-label*="clear" i]::after,
+button[aria-label*="dismiss" i]::after,
+button[aria-label*="remove" i]::after,
+button[aria-label*="delete" i]::after,
+button[aria-label*="cancel" i]::after,
+[data-slot="dialog-close"]::after,
+[data-slot="sheet-close"]::after,
+button:has(> svg:only-child)::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+}
+
+/* 3. Snappy micro-interactions & tactile press response */
+button,
+a,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[data-slot="button"],
+[data-slot="tabs-trigger"] {
+  transition-duration: 130ms !important;
+  transition-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1) !important;
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+[data-slot="button"]:not(:disabled):active {
+  transform: scale(0.97);
+}
+/* === VIGILANT_UX_SNAPPY_END === */
+
+/* === VIGILANT_REVEAL_ANIM_START === */
+@keyframes v-reveal-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.v-reveal-up {
+  animation: v-reveal-up 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.v-reveal-stagger > * {
+  animation: v-reveal-up 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.v-reveal-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.v-reveal-stagger > *:nth-child(2) { animation-delay: 35ms; }
+.v-reveal-stagger > *:nth-child(3) { animation-delay: 70ms; }
+.v-reveal-stagger > *:nth-child(4) { animation-delay: 105ms; }
+.v-reveal-stagger > *:nth-child(5) { animation-delay: 140ms; }
+.v-reveal-stagger > *:nth-child(n+6) { animation-delay: 170ms; }
+
+/* Faster, zero-lag slide for Inspect Technical Evidence drawer */
+.evidence-drawer-smooth {
+  animation-duration: 180ms !important;
+  transition-duration: 180ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  contain: layout style paint !important;
+}
+
+/* Reveal drawer content smoothly from bottom to top when it opens */
+.evidence-drawer-smooth > * {
+  animation: v-reveal-up 240ms cubic-bezier(0.16, 1, 0.3, 1) 50ms backwards;
+}
+/* === VIGILANT_REVEAL_ANIM_END === */
+
+/* === VIGILANT_MODAL_CLEAR_GLASS_START === */
+/* Remove teal-green tint from Upload File modal & all dialogs; use crystal-clear liquid glass */
+.glass-deep,
+[role="dialog"],
+[role="listbox"],
+[role="menu"],
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"] {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.008) 100%
+  ) !important;
+  backdrop-filter: blur(2.5px) url(#lg-filter) blur(0.4px) saturate(1.06) brightness(1.03) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.02) brightness(1.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.06),
+    0 24px 64px rgba(0, 0, 0, 0.52) !important;
+}
+/* === VIGILANT_MODAL_CLEAR_GLASS_END === */
+
+/* === VIGILANT_RUNS_DROPDOWN_TINT_START === */
+[role="listbox"].runs-dropdown-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 14, 0.72) 0%,
+    rgba(4, 6, 10, 0.80) 100%
+  ) !important;
+  backdrop-filter: blur(14px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 18px 44px rgba(0, 0, 0, 0.62) !important;
+}
+/* === VIGILANT_RUNS_DROPDOWN_TINT_END === */
+
+/* === VIGILANT_CRYSTAL_METRIC_SLAB_START === */
+.crystal-metric-slab {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  backdrop-filter: url(#lg-crystal);
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 2.2), border-color 0.25s ease;
+}
+
+.crystal-metric-slab:hover {
+  transform: scale(1.03);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+/* === VIGILANT_CRYSTAL_METRIC_SLAB_END === */

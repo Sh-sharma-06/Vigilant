@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vigilant</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #000;
+      color: #ffecd0;
+      scrollbar-width: none;
+      overscroll-behavior-y: none;
+    }
+
+    body {
+      margin: 0;
+    }
+
+    :root::-webkit-scrollbar {
+      display: none;
+    }
+
+    .scroll-track {
+      height: calc(100vh + clamp(1900px, 325vh, 3100px));
+      height: calc(100svh + clamp(1900px, 325svh, 3100px));
+    }
+
+    .bg, .fabric-grade, .hero {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .bg {
+      background: #000;
+    }
+
+    .fabric-grade {
+      filter: url(#reference-blue);
+    }
+
+    .fabric-grade video, .fabric-grade canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .fabric-grade video {
+      object-fit: cover;
+      transform: translate(-0.0432%, 0.3603%) scale(1.0144);
+    }
+
+    .fabric-grade canvas {
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .fabric-grade canvas.is-active {
+      visibility: visible;
+    }
+
+    .hero {
+      --word-width: min(87vw, 420vh, max(51.66vw, 92.09vh));
+      --word-center: 46.3756%;
+      pointer-events: none;
+    }
+
+    .wordmark {
+      position: absolute;
+      display: block;
+      top: var(--word-center);
+      left: 50.6007%;
+      width: var(--word-width);
+      height: auto;
+      transform: translate(-50%, -50%);
+    }
+
+    .captions {
+      position: absolute;
+      left: 50%;
+      top: min(calc(var(--word-center) + var(--word-width) * .1136 + clamp(11px, 2.6vh, 22px)), calc(100% - 5.1em));
+      width: min(91vw, 30rem);
+      transform: translateX(-50%);
+      text-align: center;
+      opacity: var(--caption-opacity, 0);
+      isolation: isolate;
+      font: 850 clamp(.84rem, 1.68vw, 1.3rem)/1.24 system-ui, sans-serif;
+      letter-spacing: .27em;
+    }
+
+    .captions::before {
+      content: "";
+      display: block;
+      width: min(31vw, 13rem);
+      height: 1px;
+      margin: 0 auto .65em;
+      background: linear-gradient(90deg, transparent, #ed8fceab, transparent);
+      transform: scaleX(var(--caption-rule, 0));
+    }
+
+    .captions::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -.75rem 0 -.5rem;
+      background: radial-gradient(ellipse, #02050ac2 10%, #02050a75 40%, transparent 74%);
+      pointer-events: none;
+    }
+
+    .captions p {
+      --caption-glow: #ff59b975;
+      margin: 0 0 .55em;
+      min-height: 1.24em;
+      color: #fff;
+      text-shadow: 0 1px 2px #000, 0 0 .48em var(--caption-glow);
+    }
+
+    .captions p:last-child {
+      --caption-glow: #32caff82;
+    }
+
+    body:not(.intro-running) .captions {
+      opacity: 1;
+    }
+
+    .intro-visual {
+      position: fixed;
+      z-index: 1;
+      inset: 0;
+      display: none;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .intro-running .wordmark {
+      visibility: hidden;
+    }
+
+    .intro-running .intro-visual {
+      display: block;
+    }
+
+    .intro-running:not(.intro-painted) .intro-visual {
+      background: #000;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .motion, .intro-play {
+      position: fixed;
+      z-index: 2;
+      bottom: max(1rem, env(safe-area-inset-bottom));
+      left: max(1rem, env(safe-area-inset-left));
+      padding: 0.6rem 0.9rem;
+      border: 1px solid currentColor;
+      border-radius: 3px;
+      color: #ffecd0;
+      background: #020811;
+      font: 500 0.9rem system-ui, sans-serif;
+    }
+
+    .motion {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .motion:focus-visible, .intro-play:focus-visible {
+      opacity: 1;
+      pointer-events: auto;
+      outline: 2px solid #008cff;
+      outline-offset: 3px;
+    }
+
+    .replay {
+      left: auto;
+      right: max(1rem, env(safe-area-inset-right));
+    }
+
+    .intro-play, .scroll-hint {
+      position: fixed;
+      z-index: 2;
+      bottom: max(1rem, env(safe-area-inset-bottom));
+      font: 500 .84rem/1.25 system-ui, sans-serif;
+    }
+
+    .intro-play {
+      left: auto;
+      right: max(1rem, env(safe-area-inset-right));
+      border-color: #58718c;
+      cursor: pointer;
+    }
+
+    .intro-play:hover {
+      border-color: #91dfff;
+      background: #09223a;
+    }
+
+    .scroll-hint {
+      left: max(1rem, env(safe-area-inset-left));
+      padding: .6rem 0;
+      color: #c6d5e8;
+      opacity: var(--scroll-hint, 1);
+      pointer-events: none;
+    }
+
+    body:not(.intro-running) :is(.intro-play, .scroll-hint),
+    .intro-running .motion {
+      display: none;
+    }
+
+    @media (max-height: 420px) {
+      .hero {
+        --word-width: min(87vw, 180vh, max(51.66vw, 92.09vh));
+        --word-center: 43%;
+      }
+      .captions { font-size: .86rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scroll-track { height: 100svh; }
+      .intro-running .wordmark { visibility: visible; }
+      .intro-running .intro-visual { display: none; }
+      .intro-running .captions { opacity: 1; --caption-rule: 1; }
+      .intro-play, .scroll-hint { display: none; }
+    }
+  
+    /* === VIGILANT_GET_STARTED_CAPSULE === */
+    .cta-wrap {
+      margin-top: clamp(1rem, 2.8vh, 1.85rem);
+      display: flex;
+      justify-content: center;
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+      pointer-events: none;
+      transition:
+        opacity 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms,
+        transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
+    }
+
+    body:not(.intro-running) .cta-wrap {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .cta-capsule {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.78rem 2.1rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.06) 55%,
+        rgba(255, 255, 255, 0.02) 100%
+      );
+      backdrop-filter: blur(2px) url(#lg-cta) blur(1.5px) saturate(1.25) brightness(1.08);
+      -webkit-backdrop-filter: blur(12px) saturate(1.25) brightness(1.08);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+        inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
+        0 12px 34px rgba(0, 0, 0, 0.45),
+        0 0 28px rgba(50, 202, 255, 0.16);
+      color: #ffffff;
+      font: 600 clamp(0.84rem, 1.15vw, 0.96rem)/1 system-ui, -apple-system, sans-serif;
+      letter-spacing: 0.12em;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+      outline: none;
+      transition:
+        transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 200ms ease,
+        box-shadow 220ms ease,
+        background 220ms ease;
+    }
+
+    .cta-capsule:hover {
+      transform: translateY(-2px) scale(1.035);
+      border-color: rgba(255, 255, 255, 0.46);
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.09) 55%,
+        rgba(255, 255, 255, 0.04) 100%
+      );
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.52),
+        inset 0 -1px 0 0 rgba(255, 255, 255, 0.14),
+        0 16px 40px rgba(0, 0, 0, 0.52),
+        0 0 36px rgba(50, 202, 255, 0.28);
+    }
+
+    .cta-capsule:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .cta-capsule:focus-visible {
+      outline: 2px solid #32caff;
+      outline-offset: 4px;
+    }
+
+    .cta-capsule svg {
+      width: 1em;
+      height: 1em;
+      transition: transform 200ms ease;
+    }
+
+    .cta-capsule:hover svg {
+      transform: translateX(3px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cta-wrap {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+      }
+    }
+
+  </style>
+</head>
+<body class="intro-running">
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"
+       style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="reference-blue" x="0%" y="0%" width="100%" height="100%"
+              color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+           1.88000 -0.30225 -0.69949 0 -0.10497
+          -0.00035  1.04430 -0.27010 0 -0.09829
+           0.42687 -0.03026  1.15910 0 -0.09642
+           0        0        0       1  0"/>
+        <feComponentTransfer>
+          <feFuncB type="table" tableValues="0 .20 .40 .60 .80 .94"/>
+        </feComponentTransfer>
+      </filter>
+          <filter id="lg-cta" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="1" seed="92" result="noise"/>
+        <feGaussianBlur in="noise" stdDeviation="4" result="blurred"/>
+        <feDisplacementMap in="SourceGraphic" in2="blurred" scale="24" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="scroll-track" aria-hidden="true"></div>
+
+  <div class="bg" aria-hidden="true">
+    <div class="fabric-grade">
+      <video id="vid" muted loop playsinline preload="auto"></video>
+      <canvas id="fabric"></canvas>
+    </div>
+  </div>
+
+  <main class="hero">
+    <h1 class="sr-only" tabindex="-1">Vigilant</h1>
+    <canvas id="wordmark" class="wordmark" width="1118" height="254" aria-hidden="true"></canvas>
+    <div class="captions">
+      <span class="sr-only">Always ready. Always watching.</span>
+      <p data-caption aria-hidden="true">ALWAYS READY.</p>
+      <p data-caption aria-hidden="true">ALWAYS WATCHING.</p>
+      <div class="cta-wrap">
+        <button type="button" class="cta-capsule" id="get-started-btn">
+          <span>GetStarted</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m12 5 7 7-7 7"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <canvas id="intro-visual" class="intro-visual" aria-hidden="true"></canvas>
+  <span class="scroll-hint" aria-hidden="true">Scroll to reveal</span>
+  <button type="button" class="intro-play" data-intro-play>Play intro</button>
+  <button type="button" class="motion" data-motion>Pause background</button>
+  <button type="button" class="motion replay" data-replay>Replay intro</button>
+    <script src="fabric.js"></script>
+  <script>
+    (function () {
+      var btn = document.getElementById('get-started-btn');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'VIGILANT_GO_LANDING' }, '*');
+        } else {
+          window.location.href = '/cover/index.html?p=1&skip=1';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
