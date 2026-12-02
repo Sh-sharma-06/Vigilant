@@ -126,7 +126,6 @@ export default function LoginPage() {
         alignItems: 'center',
         justifyContent: 'center',
         padding: 24,
-        overflow: 'hidden',
         WebkitFontSmoothing: 'antialiased',
       }}
     >

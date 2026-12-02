@@ -449,7 +449,6 @@ function UploadGateIcon() {
 export function ApiView() {
   const policy = useVigilant((s) => s.policy);
   const webhookLog = useVigilant((s) => s.webhookLog);
-  const pushWebhook = useVigilant((s) => s.pushWebhook);
   const toast = useVigilant((s) => s.toast);
   const [sending, setSending] = useState(false);
   const [response, setResponse] = useState<string | null>(null);
@@ -465,11 +464,11 @@ export function ApiView() {
       });
       const body = await res.json();
       setResponse(`HTTP/1.1 ${res.status} ${res.statusText}\n\n` + JSON.stringify(body, null, 2));
-      pushWebhook({ ts: new Date().toISOString(), event: "scan.queued", status: res.status, detail: `${body.scan_id} accepted · policy=${body.policy} · est ${body.est_latency_ms}ms` });
-      toast({ title: "Scan accepted", detail: `${body.scan_id} → 202 Accepted`, kind: "ok" });
-      setTimeout(() => {
-        pushWebhook({ ts: new Date().toISOString(), event: "scan.completed", status: 200, detail: `${body.scan_id} → verdict NO_THREATS_DETECTED delivered to hooks.internal.acme-labs.com` });
-      }, 2600);
+      toast({
+        title: res.ok ? "Cached verdict found" : "Verdict lookup failed",
+        detail: res.ok ? String(body.verdict) : body.error,
+        kind: res.ok ? "ok" : "err",
+      });
     } catch {
       setResponse("HTTP/1.1 502 Bad Gateway\n\n{ \"error\": \"scan orchestrator unreachable\" }");
       toast({ title: "Scan request failed", kind: "err" });

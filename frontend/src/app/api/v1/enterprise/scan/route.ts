@@ -11,32 +11,29 @@ export async function POST(req: Request) {
   }
 
   const policy = (body?.policy as string) ?? "enforce";
-  const sha = String(body?.sha256 ?? "a1c3e5f7b9d0246813579acfbd0e2468a1c3e5f7b9d0246813579acfbd0e2468").toLowerCase();
+  const sha = typeof body?.sha256 === "string" ? body.sha256.toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(sha)) {
+    return NextResponse.json({ error: "A valid SHA-256 is required." }, { status: 400 });
+  }
   const scanId = `scn_${Date.now().toString(36)}`;
 
   const corpus = readJsonSafe<any>(GLOBAL_CORPUS_PATH, {});
   const allowlist = readJsonSafe<Record<string, any>>(ALLOWLIST_PATH, {});
   const hit = corpus?.current_records?.[sha]?.record;
 
-  const isAllowlisted = Boolean(allowlist[sha]);
-  const verdict = isAllowlisted
-    ? "ALLOWLISTED_CLEAN"
-    : hit
-      ? String(hit.features?.raw_verdict || hit.verdict || "NO_THREATS_DETECTED")
-      : "NO_THREATS_DETECTED";
+  const rawVerdict = hit?.features?.raw_verdict ?? hit?.verdict;
+  if (typeof rawVerdict !== "string" || !rawVerdict.trim()) {
+    return NextResponse.json({ cache: "MISS", queued: false, error: "No completed inspection exists for this SHA-256." }, { status: 404 });
+  }
 
-  return NextResponse.json(
-    {
-      scan_id: scanId,
-      sha256: sha,
-      model_name: hit?.model_name || body?.artifact_url?.split("/").pop() || "model.safetensors",
-      policy,
-      cache: hit ? "HIT" : "MISS",
-      verdict,
-      queued: !hit,
-      est_latency_ms: hit ? 1.2 : 1840,
-      webhook: body?.callback_url ?? null,
-    },
-    { status: 202, headers: { "x-vigilant-scan-id": scanId } }
-  );
+  return NextResponse.json({
+    scan_id: scanId,
+    sha256: sha,
+    model_name: hit.model_name ?? null,
+    policy,
+    cache: "HIT",
+    verdict: rawVerdict,
+    allowlisted: Boolean(allowlist[sha]),
+    queued: false,
+  }, { headers: { "x-vigilant-scan-id": scanId } });
 }

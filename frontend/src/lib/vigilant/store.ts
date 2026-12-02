@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { ARTIFACTS } from "./data";
+import type { UploadReport } from "./upload";
 import type {
   Artifact,
   BaseVerdict,
@@ -67,6 +68,9 @@ export function triageCounts(arts: Artifact[], allow: Record<string, unknown>) {
 /* ------------------------------------------------------------------ */
 
 const timers = new Map<string, ReturnType<typeof setInterval>>();
+const uploads = new Map<string, File>();
+const requests = new Map<string, AbortController>();
+const uploadVerdicts = { BENIGN: "clean", SUSPICIOUS: "review", MALICIOUS: "malicious" } as const;
 
 function buildDoneRun(a: Artifact): ScanRun {
   const total = a.plan.stages.reduce((s, st) => s + st.ms, 0);
@@ -156,7 +160,7 @@ interface VigilantState {
   apiKeyOpen: boolean;
   setApiKeyOpen: (b: boolean) => void;
 
-  addArtifact: (a: Artifact, opts?: { scan?: boolean }) => void;
+  addArtifact: (a: Artifact, opts?: { scan?: boolean; file?: File }) => void;
   clearQueue: () => void;
   loadSample: (id: string) => void;
   retryExtended: (id: string) => void;
@@ -212,91 +216,66 @@ export const useVigilant = create<VigilantState>((set, get) => ({
     set((s) => ({
       scanRuns: { ...s.scanRuns, [id]: run },
       artifacts: s.artifacts.map((x) =>
-        x.id === id ? { ...x, status: "scanning", errorState: opts?.extended ? undefined : x.errorState } : x
+        x.id === id ? { ...x, status: "scanning", uploadReport: undefined, errorState: a.source !== "sample" || opts?.extended ? undefined : x.errorState } : x
       ),
       pipelineMode: "flow",
     }));
-    // Priority 3: Stream real 5-stage telemetry from backend SSE into the live flowchart
-    fetch("/api/v1/workstation/scan/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: a.id,
-        name: a.name,
-        sha256: a.sha256,
-        format: a.format,
-        sizeMB: a.sizeMB,
-        url: (a as any).url || (a as any).hfUrl || (a as any).sourceUrl || (typeof (a as any).source === "string" && (a as any).source.startsWith("http") ? (a as any).source : undefined),
-        repoId: (a as any).repoId || (a as any).repo || undefined,
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok || !res.body) return;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = "";
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          const frames = buf.split("\n\n");
-          buf = frames.pop() ?? "";
-          for (const frame of frames) {
-            const line = frame.split("\n").find((l) => l.startsWith("data: "));
-            if (!line) continue;
-            try {
-              const ev = JSON.parse(line.slice(6));
-              if (ev.type === "stage_start" || ev.type === "stage_done") {
-                set((s) => {
-                  const curRun = s.scanRuns[id];
-                  if (!curRun || curRun.status !== "running") return s;
-                  const stageElapsed = [...curRun.stageElapsed];
-                  const stageIdx = Number(ev.stage ?? 0);
-                  if (ev.type === "stage_done" && a.plan.stages[stageIdx]) {
-                    stageElapsed[stageIdx] = a.plan.stages[stageIdx].ms;
-                  }
-                  return {
-                    scanRuns: {
-                      ...s.scanRuns,
-                      [id]: {
-                        ...curRun,
-                        currentStage: stageIdx,
-                        lane: ev.lane ?? curRun.lane,
-                        skipGvisor: typeof ev.skipGvisor === "boolean" ? ev.skipGvisor : curRun.skipGvisor,
-                        stageElapsed,
-                      },
-                    },
-                  };
-                });
-              } else if (ev.type === "complete") {
-                set((s) => ({
-                  artifacts: s.artifacts.map((x) =>
-                    x.id === id
-                      ? {
-                          ...x,
-                          verdict: ev.verdict ?? x.verdict,
-                          decidedBy: ev.decidedBy ?? x.decidedBy,
-                          containsExecutableCode:
-                            typeof ev.containsExecutableCode === "boolean"
-                              ? ev.containsExecutableCode
-                              : x.containsExecutableCode,
-                          rootCause: ev.rootCause || x.rootCause,
-                          cacheHit: typeof ev.cacheHit === "boolean" ? ev.cacheHit : x.cacheHit,
-                          latencyMs: ev.totalMs ?? x.latencyMs,
-                          findings:
-                            Array.isArray(ev.findings) && ev.findings.length > 0
-                              ? ev.findings
-                              : x.findings,
-                        }
-                      : x
-                  ),
-                }));
-              }
-            } catch {}
+    if (a.source !== "sample") {
+      const request = new AbortController();
+      const started = performance.now();
+      requests.set(id, request);
+      void (async () => {
+        try {
+          const file = uploads.get(id);
+          if (!file) throw new Error("Select the file again to run a live static inspection.");
+          const response = await fetch("/api/v1/workstation/scan", {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: file,
+            signal: request.signal,
+          });
+          const report: UploadReport & { error?: string } = await response.json();
+          if (!response.ok) throw new Error(report.error || "The scanner could not complete the inspection.");
+          if (report.sha256 !== a.sha256 || typeof report.summary !== "string" ||
+              typeof report.format !== "string" || !Object.hasOwn(uploadVerdicts, report.verdict)) {
+            throw new Error("The scanner returned an invalid report. No verdict was recorded.");
           }
+          if (requests.get(id) !== request) return;
+          const scanned: Artifact = {
+            ...a,
+            status: "done",
+            format: report.format === "PICKLE" || report.format === "SAFETENSORS" ? report.format : a.format,
+            verdict: uploadVerdicts[report.verdict],
+            confidence: report.confidence === "HIGH" || report.confidence === "MEDIUM" ? report.confidence : "LOW",
+            decidedBy: "static_upload",
+            rootCause: report.summary,
+            uploadReport: report,
+            errorState: undefined,
+            latencyMs: Math.round(performance.now() - started),
+            scannedAt: new Date().toISOString(),
+          };
+          set((s) => ({
+            artifacts: s.artifacts.map((x) => x.id === id ? scanned : x),
+            scanRuns: { ...s.scanRuns, [id]: { ...run, status: "done", currentStage: -1, verdictLatch: scanned.verdict } },
+          }));
+          get().toast({ title: "Static inspection complete", detail: report.summary,
+            kind: scanned.verdict === "malicious" ? "err" : scanned.verdict === "review" ? "warn" : "ok" });
+        } catch (error) {
+          if (requests.get(id) !== request) return;
+          const message = error instanceof Error ? error.message : "The scanner could not complete the inspection.";
+          set((s) => ({
+            artifacts: s.artifacts.map((x) => x.id === id ? {
+              ...x, status: "error", errorState: { stage: "Static inspection", stageIndex: 0, message, stack: "" },
+            } : x),
+            scanRuns: { ...s.scanRuns, [id]: { ...run, status: "error" } },
+          }));
+          get().toast({ title: "Scan incomplete", detail: message, kind: "err" });
+        } finally {
+          if (requests.get(id) === request) requests.delete(id);
         }
-      })
-      .catch(() => null);
+      })();
+      return;
+    }
 
     const t0 = performance.now();
     const iv = setInterval(() => {
@@ -319,12 +298,11 @@ export const useVigilant = create<VigilantState>((set, get) => ({
       if (elapsed >= total) {
         get().cancelScan(id);
         set((s) => ({
-          scanRuns: { ...s.scanRuns, [id]: buildDoneRun(a) },
-          artifacts: s.artifacts.map((x) => (x.id === id ? { ...x, status: "done" } : x)),
+          scanRuns: { ...s.scanRuns, [id]: { ...buildDoneRun(a), status: a.errorState ? "error" : "done" } },
+          artifacts: s.artifacts.map((x) => (x.id === id ? { ...x, status: a.errorState ? "error" : "done" } : x)),
         }));
         set({ pipelineMode: "evidence", evidenceTab: 0 });
-        get().toast({ title: `Scan complete — ${a.name}`, kind: a.verdict === "malicious" ? "err" : a.verdict === "review" ? "warn" : "ok",
-          detail: `Verdict latched: ${a.verdict === "malicious" ? "MALICIOUS · HARD BLOCKED" : a.verdict === "review" ? "NEEDS REVIEW" : "NO THREATS DETECTED"}` });
+        get().toast({ title: "Sample replay complete", detail: a.name, kind: "info" });
         return;
       }
       set((s) => ({
@@ -335,6 +313,8 @@ export const useVigilant = create<VigilantState>((set, get) => ({
   },
 
   cancelScan: (id) => {
+    requests.get(id)?.abort();
+    requests.delete(id);
     const iv = timers.get(id);
     if (iv) clearInterval(iv);
     timers.delete(id);
@@ -424,6 +404,7 @@ export const useVigilant = create<VigilantState>((set, get) => ({
   setApiKeyOpen: (b) => set({ apiKeyOpen: b }),
 
   addArtifact: (a, opts) => {
+    if (opts?.file) uploads.set(a.id, opts.file);
     set((s) => {
       const runs = { ...s.scanRuns };
       runs[a.id] = a.status === "done" ? buildDoneRun(a) : {
@@ -442,14 +423,15 @@ export const useVigilant = create<VigilantState>((set, get) => ({
 
   clearQueue: () => {
     get().artifacts.forEach((a) => get().cancelScan(a.id));
-    set({ artifacts: [], selectedId: null, filterPill: "all", segmentFilter: null, search: "" });
+    uploads.clear();
+    set({ artifacts: [], scanRuns: {}, selectedId: null, filterPill: "all", segmentFilter: null, search: "" });
   },
 
   loadSample: (id) => {
     // Re-add a pristine copy of the sample artifact (used from empty state)
     const src = ARTIFACTS.find((x) => x.id === id);
     if (!src) return;
-    const copy: Artifact = { ...src, id: `${src.id}-s${uploadSeq++}`, status: "queued" };
+    const copy: Artifact = { ...src, id: `${src.id}-s${uploadSeq++}`, source: "sample", status: "queued" };
     get().addArtifact(copy);
   },
 
@@ -457,6 +439,10 @@ export const useVigilant = create<VigilantState>((set, get) => ({
     const a = get().artifacts.find((x) => x.id === id);
     if (!a) return;
     if (!a.errorState) return;
+    if (a.source !== "sample") {
+      get().startScan(id);
+      return;
+    }
     const recovered: Artifact = {
       ...a,
       errorState: undefined,
@@ -501,7 +487,7 @@ export function hydrateStore(artifacts: Artifact[]) {
     if (s.artifacts.length) return s; // already hydrated
     // land on the front page: queue populated, nothing selected —
     // the empty state carries the phase-wise live scan demo
-    return { artifacts, scanRuns: runs, selectedId: null };
+    return { artifacts: artifacts.map((a) => ({ ...a, source: "sample" })), scanRuns: runs, selectedId: null };
   });
   // restore persisted analyst state (policy + org allowlist)
   try {

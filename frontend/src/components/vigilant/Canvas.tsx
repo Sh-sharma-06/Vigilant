@@ -75,6 +75,28 @@ export function Canvas() {
   const run = scanRuns[a.id];
   const scanning = eff === "scanning" || eff === "queued";
 
+  if (a.source === "upload") {
+    const report = a.uploadReport;
+    const title = scanning ? "Inspecting file" : a.errorState ? "Scan incomplete"
+      : report?.verdict === "BENIGN" ? "No threats detected in static inspection"
+        : report?.verdict === "MALICIOUS" ? "Threat detected" : "Needs review";
+    return (
+      <section className="glass flex min-h-[320px] flex-col gap-4 rounded-2xl p-6" aria-live="polite">
+        <p className="text-xs text-[#eef0f3]/60">Live static inspection</p>
+        <h2 className="text-2xl font-semibold">{title}</h2>
+        <p className="break-all text-sm">{a.name}</p>
+        <p className="text-sm text-[#eef0f3]/70">{a.errorState?.message || report?.summary || "Waiting for the scanner to return a verdict."}</p>
+        {report && (
+          <>
+            <p className="text-sm text-[#eef0f3]/70">Detected format {report.format} · {report.verdict}</p>
+            <p className="break-all font-mono text-xs text-[#eef0f3]/60">SHA-256 {report.sha256}</p>
+            <p className="text-xs text-[#eef0f3]/60">This result covers static inspection only. The file was never loaded or executed.</p>
+          </>
+        )}
+      </section>
+    );
+  }
+
   return (
     <div key={(a as { id?: string; filename?: string; name?: string }).id ?? (a as { filename?: string; name?: string }).filename ?? (a as { name?: string }).name} className="flex min-h-[64vh] w-full min-w-0 flex-col v-reveal-stagger">
       <CrystalGlassFilter />
@@ -84,24 +106,27 @@ export function Canvas() {
             <div className="flex items-center gap-2.5">
               <Loader2 size={16} className="animate-spin text-[#9ba0f5]" />
               <span className="text-sm font-semibold text-[#eef0f3]">
-                Live Scanning · <span className="title-silver-gradient font-semibold">{a.name}</span>
+                Sample replay · <span className="title-silver-gradient font-semibold">{a.name}</span>
               </span>
             </div>
             <span className="font-mono text-xs text-[#eef0f3]/55">
-              Stage {Math.min(a.plan.stages.length, (run?.currentStage ?? 0) + 1)} / {a.plan.stages.length} · SSE Live
+              Stage {Math.min(a.plan.stages.length, (run?.currentStage ?? 0) + 1)} / {a.plan.stages.length}
             </span>
           </div>
           <PhaseReplay a={a} autoPlay />
         </div>
       ) : (
-        <VerdictView
-          key={a.id}
-          a={a}
-          eff={eff}
-          allow={allow}
-          onCode={() => setCodeOpen(true)}
-          onDrawer={() => setDrawerOpen(true)}
-        />
+        <div className="min-w-0">
+          {a.source === "sample" && <p className="px-2 pt-2 text-xs text-[#eef0f3]/60">Sample replay · illustrative verdict and telemetry</p>}
+          <VerdictView
+            key={a.id}
+            a={a}
+            eff={eff}
+            allow={allow}
+            onCode={() => setCodeOpen(true)}
+            onDrawer={() => setDrawerOpen(true)}
+          />
+        </div>
       )}
 
       <SafeLoaderModal open={codeOpen} onOpenChange={setCodeOpen} a={a} />
@@ -1068,11 +1093,7 @@ function EmptyState({ onUpload }: { onUpload: () => void }) {
               Drag and drop an AI model to begin
             </h2>
             <p className="mt-2 text-sm leading-6 text-[#eef0f3]/55">
-              Drop a <span className="font-mono text-[12.5px]">.pkl</span>,{" "}
-              <span className="font-mono text-[12.5px]">.keras</span>,{" "}
-              <span className="font-mono text-[12.5px]">.safetensors</span> or any model
-              file anywhere on this window. Vigilant checks it for hidden executable
-              code before it ever touches your machine.
+              Drop a SafeTensors or plain Pickle file of up to 16 MiB to inspect its contents without loading it.
             </p>
             <button
               onClick={onUpload}
@@ -1089,7 +1110,7 @@ function EmptyState({ onUpload }: { onUpload: () => void }) {
           <div className="flex items-center gap-2">
             <Sparkles size={13} className="text-[#9ba0f5]" />
             <h3 className="font-semibold tracking-tight text-[#eef0f3] title-silver-gradient text-[24px] leading-tight">
-              Or scan a sample right now
+              Replay a sample investigation
             </h3>
             <span className="ml-auto text-[11px] text-[#eef0f3]/40">
               {samples.length} files · every verdict type

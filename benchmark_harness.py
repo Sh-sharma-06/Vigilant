@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 import csv
-import os, json, math, subprocess, sys, time
+import os, json, math, statistics, subprocess, sys, time
 from collections import defaultdict
+from pathlib import Path
 
 TIMEOUT = 300  # seconds per file
 OUT_SUFFIX = ""  # set from the command line when only one tool is run
-NO_CACHE = False  # set via --no-cache on the command line
+CLI = str(Path(__file__).with_name("vigilant.py").resolve())
 
 
 def v_picklescan(rc, out, err):
@@ -17,46 +18,32 @@ def v_modelscan(rc, out, err):
 def v_fickling(rc, out, err):
     return rc == 1
 
-def v_vigilant(rc, out, err):
-    # PLACEHOLDER: adapt to your pipeline's output.
+def vigilant_report(out):
     try:
-        return json.loads(out).get("verdict", "").lower() in ("malicious", "blocked")
-    except Exception:
-        return rc != 0
+        reports = json.loads(out)
+    except ValueError:
+        return {}
+    if isinstance(reports, list) and len(reports) == 1 and isinstance(reports[0], dict):
+        return reports[0]
+    return {}
+
+
+def v_vigilant(rc, out, err):
+    return vigilant_report(out).get("verdict") in {"SUSPICIOUS", "MALICIOUS"}
 
 
 TOOLS = {
     "picklescan": (lambda f: ["picklescan", "-p", f], v_picklescan),
-    "modelscan":  (lambda f: ["modelscan", "-p", f], v_modelscan),
-    "fickling":   (lambda f: ["fickling", "--check-safety", f], v_fickling),
-    "vigilant":   (lambda f: ["python3", "test_pipeline.py", f], v_vigilant),
+    "modelscan": (lambda f: ["modelscan", "-p", f], v_modelscan),
+    "fickling": (lambda f: ["fickling", "--check-safety", f], v_fickling),
+    "vigilant_static": (
+        lambda f: [sys.executable, CLI, "scan", f, "--json", "--static-only"], v_vigilant,
+    ),
+    "vigilant_sandbox": (
+        lambda f: [sys.executable, CLI, "scan", f, "--json", "--no-cache"], v_vigilant,
+    ),
 }
 
-
-
-def _vig(out):
-    for line in out.splitlines():
-        if line.startswith("VIGILANT_RESULT:"):
-            try:
-                return json.loads(line.split(":", 1)[1]).get("verdict", "").upper()
-            except Exception:
-                return ""
-    return ""
-
-def v_vig_strict(rc, out, err):
-    return _vig(out) in ("SUSPICIOUS", "MALICIOUS")
-
-def v_vig_lenient(rc, out, err):
-    return _vig(out) == "MALICIOUS"
-
-VIG = lambda f: [sys.executable, "vigilant_one.py", f] + (["--no-cache"] if NO_CACHE else [])   # same python that runs the harness
-TOOLS = {
-    "picklescan": (lambda f: ["picklescan", "-p", f], v_picklescan),
-    "modelscan":  (lambda f: ["modelscan", "-p", f], v_modelscan),
-    "fickling":   (lambda f: ["fickling", "--check-safety", f], v_fickling),
-    "vigilant_strict":  (VIG, v_vig_strict),
-    "vigilant_lenient": (VIG, v_vig_lenient),
-}
 
 def wilson(k, n, z=1.96):
     if n == 0:
@@ -85,6 +72,10 @@ def main(labels_path):
         sys.exit(f"ABORT: {len(missing)} of {len(rows)} files listed in {labels_path} do not exist "
                  f"from {os.getcwd()}, e.g. {missing[:3]}. Run from the folder that contains eval_dataset/.")
 
+    if not rows:
+        sys.exit("ABORT: labels CSV contains no files.")
+    if not TOOLS:
+        sys.exit("ABORT: no tool matches that name.")
     raw = []
     for tool, (cmd, verdict) in TOOLS.items():
         for r in rows:
@@ -97,23 +88,23 @@ def main(labels_path):
             except FileNotFoundError as e:
                 rc, out, err, timed_out = -2, "", str(e), True
             elapsed = time.time() - start
-            flagged = False if timed_out else verdict(rc, out, err)
+            is_vigilant = tool.startswith("vigilant")
+            report = vigilant_report(out) if is_vigilant else {}
+            if is_vigilant:
+                no_verdict = (timed_out or rc not in (0, 1, 2)
+                              or report.get("verdict") not in {"BENIGN", "SUSPICIOUS", "MALICIOUS"}
+                              or report.get("attack_vector") in {"SANDBOX_TIMEOUT", "SANDBOX_TERMINATED", "STATIC_ERROR"})
+            else:
+                no_verdict = timed_out or rc not in (0, 1)
+            flagged = None if no_verdict else verdict(rc, out, err)
             raw.append({
                 "tool": tool, "file": r["file"], "label": r["label"],
                 "category": r.get("category", ""), "flagged": flagged,
-                "exit_code": rc, "seconds": round(elapsed, 3),
-                "error": timed_out or (rc not in (0, 1) and not tool.startswith("vigilant"))
-                         or (tool.startswith("vigilant") and not _vig(out)),   # crash = no verdict, never "benign"
+                "verdict": report.get("verdict", ""),
+                "exit_code": rc, "seconds": round(elapsed, 3), "error": no_verdict,
                 "stderr": err.strip()[-600:].replace("\n", " | "),
             })
-            print(f"{tool:11s} {r['file']}: flagged={flagged} rc={rc} {elapsed:.2f}s")
-
-    bad = [x for x in raw if x["error"]]
-    if bad:
-        print(f"\n!!! WARNING: {len(bad)} of {len(raw)} runs produced NO verdict (crash or timeout).")
-        print("!!! The recall / false-positive numbers below are NOT detection results.")
-        print(f"!!! first failure: {bad[0]['tool']} {bad[0]['file']} rc={bad[0]['exit_code']}")
-        print(f"!!! stderr (end): {bad[0]['stderr']}\n")
+            print(f"{tool:17s} {r['file']}: flagged={flagged} rc={rc} {elapsed:.2f}s")
 
     with open(f"results_raw{OUT_SUFFIX}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(raw[0].keys()))
@@ -123,19 +114,20 @@ def main(labels_path):
     summary = []
     for tool in TOOLS:
         rs = [x for x in raw if x["tool"] == tool]
-        mal = [x for x in rs if x["label"] == "malicious"]
-        ben = [x for x in rs if x["label"] == "benign"]
+        mal = [x for x in rs if x["label"] == "malicious" and not x["error"]]
+        ben = [x for x in rs if x["label"] == "benign" and not x["error"]]
         tp = sum(x["flagged"] for x in mal)
         fn = len(mal) - tp
         fp = sum(x["flagged"] for x in ben)
         tn = len(ben) - fp
-        times = sorted(x["seconds"] for x in rs)
-        med = times[len(times) // 2] if times else 0
+        times = sorted(x["seconds"] for x in rs if not x["error"])
+        med = statistics.median(times) if times else ""
         errs = sum(x["error"] for x in rs)
         prec = f"{tp/(tp+fp):.1%}" if (tp + fp) else "n/a"
         summary.append({
             "tool": tool, "TP": tp, "FN": fn, "FP": fp, "TN": tn,
             "recall": fmt(tp, tp + fn), "FPR": fmt(fp, fp + tn),
+            "coverage": f"{len(rs) - errs}/{len(rs)}",
             "precision": prec, "median_sec": med, "errors_or_timeouts": errs,
         })
         cats = defaultdict(lambda: [0, 0])
@@ -150,18 +142,17 @@ def main(labels_path):
         w.writeheader()
         w.writerows(summary)
 
-    print("\n=== SUMMARY ===")
+    print("\n=== SUMMARY (rates and median use completed scans only) ===")
     for s in summary:
         print(s)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    NO_CACHE = "--no-cache" in args
     args = [a for a in args if a != "--no-cache"]
 
     if len(args) not in (1, 2):
-        sys.exit("usage: benchmark_harness.py labels.csv [tool-name-prefix] [--no-cache]")
+        sys.exit("usage: benchmark_harness.py labels.csv [tool-name-prefix]")
     if len(args) == 2:                      # e.g. "vigilant" -> only the Vigilant rows
         TOOLS = {k: v for k, v in TOOLS.items() if k.startswith(args[1])}
         OUT_SUFFIX = "_" + args[1]

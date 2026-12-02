@@ -101,7 +101,7 @@ export default function Page() {
               Drop anywhere to scan
             </p>
             <p className="text-[13px] text-[#eef0f3]/55">
-              Your file is hashed locally in 8 MB chunks — nothing leaves the browser.
+              The file is hashed in the browser and sent to the local scanner when you start.
             </p>
           </div>
         </div>

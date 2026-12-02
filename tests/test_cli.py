@@ -77,6 +77,10 @@ r = vigilant.scan_file(benign, cfg(), runner=fake({"kind": "result", "report": d
 check("clean pickle -> sandbox answer is used", r["verdict"], "BENIGN")
 check("...with the real file name, not 'input'", r["model_name"], "benign.pkl")
 
+r = vigilant.scan_file(benign, cfg(), runner=must_not_run, static_only=True)
+check("static-only pickle returns the static verdict without a runner", r["verdict"], "BENIGN")
+check("static-only verdicts are not cached", r["cached"], False)
+
 r = vigilant.scan_file(benign, cfg(), runner=fake({"kind": "terminated", "code": 137, "detail": "killed"}), use_cache=False)
 check("sandbox killed -> never clean", (r["verdict"], r["attack_vector"]), [("SUSPICIOUS", "SANDBOX_TERMINATED")])
 r = vigilant.scan_file(benign, cfg(terminated_is_malicious=True), runner=fake({"kind": "terminated", "code": 137}), use_cache=False)
@@ -171,10 +175,10 @@ check("--json prints valid JSON", json.loads(out)[0]["verdict"], "BENIGN")
 print("\n== Real Docker (skipped when Docker is not available) ==")
 have_docker = shutil.which("docker") and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
 if have_docker:
-    p = subprocess.run([sys.executable, "vigilant.py", "scan", os.path.join(HERE, "benign_model.pt"), "--no-cache", "--json"],
+    p = subprocess.run([sys.executable, "vigilant.py", "scan", benign, "--no-cache", "--json"],
                        cwd=HERE, capture_output=True, text=True, timeout=300)
     verdict = json.loads(p.stdout)[0]["verdict"] if p.stdout.strip().startswith("[") else p.stderr[-200:]
-    check("benign_model.pt through real Docker", verdict, "BENIGN")
+    check("generated benign pickle through real Docker", verdict, "BENIGN")
     check("...exit code 0", p.returncode, 0)
 else:
     skipped += 1

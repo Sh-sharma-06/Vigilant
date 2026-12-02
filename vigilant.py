@@ -4,6 +4,7 @@ vigilant.py - scan any model file (or a whole folder) BEFORE you load it.
 
   python3 vigilant.py scan model.pt
   python3 vigilant.py scan ./downloads --json
+  python3 vigilant.py scan model.pt --static-only (inspect without loading)
   python3 vigilant.py scan model.pt --dry-run     (print the Docker command, run nothing)
 
 How it decides
@@ -160,13 +161,14 @@ def _from_outcome(name: str, fmt: str, outcome: Dict[str, Any], cfg: Dict[str, A
 
 
 def scan_file(path: str, cfg: Dict[str, Any], runner: Optional[Callable] = None,
-              use_cache: bool = True) -> Dict[str, Any]:
+              use_cache: bool = True, *, static_only: bool = False) -> Dict[str, Any]:
     if not os.path.isfile(path):
         raise ScanInfrastructureError(f"not a file: {path}")
-    if not os.stat(path).st_mode & 0o004:
+    if not static_only and not os.stat(path).st_mode & 0o004:
         raise ScanInfrastructureError(f"{path} is not world-readable, so the sandbox (no capabilities) could not "
                                       "open it. Run: chmod a+r <file>")
     started = time.time()
+    use_cache = use_cache and not static_only
     name = os.path.basename(path)
     sha = _sha256(path)
     cache_file = os.path.join(HERE, cfg["cache_dir"], f"{sha}.v{POLICY_VERSION}.{_fingerprint(cfg)}.json")
@@ -180,8 +182,9 @@ def scan_file(path: str, cfg: Dict[str, Any], runner: Optional[Callable] = None,
     cacheable = use_cache                   # --no-cache: neither read nor write the cache
     if fmt in ("PICKLE", "PYTORCH_ZIP"):
         static = static_verdict(path)
-        if static["verdict"] == "MALICIOUS":
-            result = _report(name, fmt, "MALICIOUS", "HIGH", static["attack_vector"],
+        if static_only or static["verdict"] == "MALICIOUS":
+            confidence = "MEDIUM" if static["verdict"] == "SUSPICIOUS" else "HIGH"
+            result = _report(name, fmt, static["verdict"], confidence, static["attack_vector"],
                              static["summary"] + " (file not executed)", static=static, decided_by="static")
         else:
             outcome = (runner or run_in_docker)(path, cfg)
@@ -189,6 +192,8 @@ def scan_file(path: str, cfg: Dict[str, Any], runner: Optional[Callable] = None,
             cacheable = use_cache and outcome["kind"] == "result"
     else:                                   # inspectors / unknown containers read bytes only
         result = model_dispatcher.dispatch(path)
+    if result.get("verdict") not in RANK:
+        raise ScanInfrastructureError(result.get("summary") or f"no valid scan verdict for {name}")
     result.update({"sha256": sha, "format": fmt, "model_name": name, "cached": False,
                    "scan_seconds": round(time.time() - started, 2)})
     if cacheable:
@@ -216,7 +221,9 @@ def main(argv: Optional[List[str]] = None, runner: Optional[Callable] = None) ->
     sc.add_argument("--config", help="path to a settings file (default: vigilant_config.json if present)")
     sc.add_argument("--json", action="store_true", help="print the full report as JSON")
     sc.add_argument("--no-cache", action="store_true", help="ignore and do not write the verdict cache")
-    sc.add_argument("--dry-run", action="store_true", help="print the Docker command and exit")
+    mode = sc.add_mutually_exclusive_group()
+    mode.add_argument("--static-only", action="store_true", help="inspect files without running models or using the verdict cache")
+    mode.add_argument("--dry-run", action="store_true", help="print the Docker command and exit")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -229,7 +236,8 @@ def main(argv: Optional[List[str]] = None, runner: Optional[Callable] = None) ->
     infra_problem = False
     for f in files:
         try:
-            results.append(scan_file(f, cfg, runner=runner, use_cache=not args.no_cache))
+            results.append(scan_file(f, cfg, runner=runner, use_cache=not args.no_cache,
+                                     static_only=args.static_only))
         except ScanInfrastructureError as exc:
             results.append({"model_name": os.path.basename(f), "verdict": "ERROR", "summary": str(exc)})
             infra_problem = True

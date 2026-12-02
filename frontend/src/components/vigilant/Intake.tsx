@@ -2,30 +2,22 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  UploadCloud, ListPlus, Check,
+  UploadCloud,
   Link2,
   Loader2,
-  Zap,
   Database,
   FileDown,
   ShieldAlert,
-  RefreshCw,
   X,
 } from "lucide-react";
 import jsSHA256 from "js-sha256";
 import { useRuns } from "@/lib/vigilant/runs";
 import { useVigilant } from "@/lib/vigilant/store";
-import { ARTIFACTS, HF_REPO, KNOWN_CACHE, buildUploadArtifact, guessFormat } from "@/lib/vigilant/data";
-import type { Artifact, BaseVerdict, HFRepoFile } from "@/lib/vigilant/types";
+import { HF_REPO, buildUploadArtifact, guessFormat } from "@/lib/vigilant/data";
+import type { HFRepoFile } from "@/lib/vigilant/types";
+import { MAX_UPLOAD_BYTES } from "@/lib/vigilant/upload";
 
 const CHUNK = 8 * 1024 * 1024; // 8 MB browser chunks
-
-function simVerdictFor(name: string): BaseVerdict {
-  const n = name.toLowerCase();
-  if (/mal|rce|exploit|trojan/.test(n)) return "malicious";
-  if (/\.(pkl|pt|pth|ckpt|keras|gguf|h5)$/.test(n)) return "review";
-  return "clean";
-}
 
 /* ------------------------------------------------------------------ */
 /* Chunked client-side SHA-256 pre-flight                              */
@@ -50,41 +42,6 @@ async function hashFileChunked(
     await new Promise((r) => setTimeout(r, 12)); // yield to UI
   }
   return hasher.hex();
-}
-
-/* ------------------------------------------------------------------ */
-/* Shared intake hooks                                                 */
-/* ------------------------------------------------------------------ */
-
-export function useIntake() {
-  const addArtifact = useVigilant((s) => s.addArtifact);
-  const select = useVigilant((s) => s.select);
-  const toast = useVigilant((s) => s.toast);
-
-  const loadCached = useCallback((sha: string) => {
-    const srcId = KNOWN_CACHE[sha];
-    const src = ARTIFACTS.find((a) => a.id === srcId);
-    if (!src) return null;
-    const clone: Artifact = { ...src, id: `${src.id}-c${Date.now().toString(36)}`, status: "done", cacheHit: true };
-    addArtifact(clone, { scan: false });
-    select(clone.id);
-    toast({ title: "Loaded cached verdict", detail: `${src.name} · 0.5 ms · ruleset ${src.ruleset}`, kind: "ok" });
-    return clone;
-  }, [addArtifact, select, toast]);
-
-  const forceRescan = useCallback((sha: string) => {
-    const srcId = KNOWN_CACHE[sha];
-    const src = ARTIFACTS.find((a) => a.id === srcId);
-    if (!src) return null;
-    const clone: Artifact = { ...src, id: `${src.id}-r${Date.now().toString(36)}`, status: "queued", cacheHit: false };
-    addArtifact(clone, { scan: false });
-    select(clone.id);
-    setTimeout(() => useVigilant.getState().startScan(clone.id), 200);
-    toast({ title: "Forcing live re-scan", detail: "Cache bypassed — all 5 stages will re-execute.", kind: "info" });
-    return clone;
-  }, [addArtifact, select, toast]);
-
-  return { loadCached, forceRescan, toast };
 }
 
 /* ------------------------------------------------------------------ */
@@ -130,70 +87,56 @@ export function IntakeModal() {
 
 function IntakeBody({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<Mode>("file");
-  const { loadCached, forceRescan } = useIntake();
   const toast = useVigilant((s) => s.toast);
   const addArtifact = useVigilant((s) => s.addArtifact);
   const select = useVigilant((s) => s.select);
 
-  const [phase, setPhase] = useState<"idle" | "hashing" | "cached" | "ready">("idle");
+  const [phase, setPhase] = useState<"idle" | "hashing" | "ready">("idle");
   const [prog, setProg] = useState({ done: 0, total: 0, speed: 0 });
   const [sha, setSha] = useState("");
   const [fileName, setFileName] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const cancelRef = useRef({ cancelled: false });
   const [url, setUrl] = useState("https://huggingface.co/acme-labs/invoice-parser-v4");
   const [tree, setTree] = useState<HFRepoFile[] | null>(null);
   const [fetching, setFetching] = useState(false);
+  const [sampleTree, setSampleTree] = useState(false);
 
-  // --- NEW BATCH SCAN STATE ---
-  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
-  const [confirmBatch, setConfirmBatch] = useState(false);
-  const [pendingRun, setPendingRun] = useState<null | { kind: "local" | "rescan" | "batch" }>(null);
+  const [pendingRun, setPendingRun] = useState(false);
   const [runName, setRunName] = useState("");
   const createRun = useRuns((s) => s.createRun);
 
-  const openNameRunModal = (kind: "local" | "rescan" | "batch", defaultName: string) => {
+  const openNameRunModal = (defaultName: string) => {
     setRunName(defaultName);
-    setPendingRun({ kind });
+    setPendingRun(true);
   };
 
   const handleFile = useCallback(async (file: File) => {
-    cancelRef.current = { cancelled: false };
+    cancelRef.current.cancelled = true;
+    const signal = { cancelled: false };
+    cancelRef.current = signal;
+    setSelectedFile(null);
     setFileName(file.name);
     setSha("");
+    if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
+      setPhase("idle");
+      toast({ title: "File cannot be scanned", detail: "Select a nonempty file of up to 16 MiB.", kind: "err" });
+      return;
+    }
     setPhase("hashing");
     setProg({ done: 0, total: file.size, speed: 0 });
     try {
-      const hex = await hashFileChunked(file, (done, total, speed) => setProg({ done, total, speed }), cancelRef.current);
+      const hex = await hashFileChunked(file, (done, total, speed) => {
+        if (!signal.cancelled) setProg({ done, total, speed });
+      }, signal);
+      if (signal.cancelled) return;
       setSha(hex);
-      let isCached = Boolean(KNOWN_CACHE[hex]);
-      if (!isCached) {
-        try {
-          const r = await fetch(`/api/v1/workstation/corpus?sha256=${hex}`);
-          const d = await r.json();
-          if (d?.found && d?.record) {
-            const rec = d.record;
-            const vRaw = String(rec.features?.raw_verdict || rec.verdict || "BENIGN").toUpperCase();
-            const vMapped: BaseVerdict = vRaw === "BENIGN" ? "clean" : (vRaw === "SUSPICIOUS" || String(rec.summary || "").toLowerCase().includes("lambda")) ? "review" : "malicious";
-            const built = buildUploadArtifact({
-              name: rec.model_name || file.name,
-              format: guessFormat(rec.model_name || file.name),
-              sizeMB: Math.max(0.1, Number((file.size / 1048576).toFixed(2))),
-              sha256: hex,
-              verdict: vMapped,
-              cacheHit: true,
-            });
-            built.rootCause = String(rec.summary || built.rootCause);
-            ARTIFACTS.push(built);
-            KNOWN_CACHE[hex] = built.id;
-            isCached = true;
-          }
-        } catch {}
-      }
-      setPhase(isCached ? "cached" : "ready");
+      setSelectedFile(file);
+      setPhase("ready");
     } catch {
-      setPhase("idle");
+      if (!signal.cancelled) setPhase("idle");
     }
-  }, [addArtifact]);
+  }, [toast]);
 
   const fetchTree = useCallback(async () => {
     const m = url.match(/huggingface\.co\/([\w.-]+)\/([\w.-]+)/i);
@@ -202,98 +145,42 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
       return;
     }
     setFetching(true);
-    setSelectedFiles(new Set());
-    setConfirmBatch(false);
     try {
       const res = await fetch(`/api/v1/workstation/hf-tree?org=${m[1]}&repo=${m[2]}`);
       const data = await res.json();
       setTree(data.files);
+      setSampleTree(!data.live);
     } catch {
       setTree(HF_REPO.files);
+      setSampleTree(true);
     } finally {
       setFetching(false);
     }
   }, [url, toast]);
 
-  // --- BATCH SELECTION LOGIC ---
-  const toggleFile = (path: string) => {
-    setSelectedFiles((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  };
-
-  const toggleAll = () => {
-    if (selectedFiles.size === tree?.length) {
-      setSelectedFiles(new Set());
-    } else {
-      setSelectedFiles(new Set(tree?.map((f) => f.path) || []));
-    }
-  };
-
-  const executeBatchScan = () => {
-    const m = url.match(/huggingface\.co\/([\w.-]+\/[\w.-]+)/i);
-    const defaultName = m ? `HF · ${m[1]}` : `HF Batch (${selectedFiles.size} files)`;
-    openNameRunModal("batch", defaultName);
-  };
-
   const confirmAndSaveRun = () => {
-    if (!pendingRun) return;
+    if (!pendingRun || !selectedFile) return;
     const finalName = runName.trim() || `Run ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-
-    if (pendingRun.kind === "batch") {
-      const filesToScan = tree?.filter((f) => selectedFiles.has(f.path)) || [];
-      const createdIds: string[] = [];
-
-      filesToScan.forEach((f) => {
-        const verdict: BaseVerdict =
-          f.precheck === "malicious" ? "malicious" : f.precheck === "review" ? "review" : "clean";
-        const art = buildUploadArtifact({
-          name: f.name,
-          format: f.format,
-          sizeMB: f.sizeMB,
-          sha256: f.lfsOid,
-          verdict,
-          cacheHit: !!KNOWN_CACHE[f.lfsOid],
-        });
-        createdIds.push(art.id);
-        addArtifact(art);
-      });
-
-      if (createdIds.length > 0) {
-        createRun(finalName, createdIds);
-        select(createdIds[0]);
-      }
-      toast({ title: `Run "${finalName}" started`, detail: `Queued ${filesToScan.length} files for scan.`, kind: "info" });
-      setPendingRun(null);
-      onClose();
-      return;
-    }
-
-    if (pendingRun.kind === "rescan") {
-      const clone = forceRescan(sha);
-      if (clone) {
-        createRun(finalName, [clone.id]);
-      }
-      setPendingRun(null);
-      onClose();
-      return;
-    }
 
     const art = buildUploadArtifact({
       name: fileName,
       format: guessFormat(fileName),
-      sizeMB: 42 + (sha.charCodeAt(0) % 900),
+      sizeMB: selectedFile.size / 1048576,
       sha256: sha,
-      verdict: simVerdictFor(fileName),
+      verdict: "review",
+      confidence: "LOW",
     });
-    addArtifact(art);
+    addArtifact({
+      ...art,
+      source: "upload",
+      rootCause: "Waiting for static inspection.",
+      findings: [], symbols: [], consts: [], closures: [], opcodes: [], archive: [],
+      canaries: [], hooks: [], processTimeline: [],
+    }, { file: selectedFile });
     createRun(finalName, [art.id]);
     select(art.id);
     toast({ title: `Run "${finalName}" started`, detail: `Scanning ${fileName}…`, kind: "info" });
-    setPendingRun(null);
+    setPendingRun(false);
     onClose();
   };
 
@@ -375,45 +262,21 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
-            {phase === "cached" && (
-              <div className="animate-fade-in mt-4 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
-                <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-200">
-                  <Database size={13.5} /> Already scanned before — verdict is cached
-                </p>
-                <p className="mt-1.5 break-all font-mono text-[11px] text-emerald-200/60">{sha}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    className="btn-glass inline-flex h-8 items-center gap-1.5 rounded-lg border-emerald-300/30 bg-emerald-400/15 px-3 text-xs font-medium text-emerald-100 hover:border-emerald-300/50"
-                    onClick={() => { loadCached(sha); onClose(); }}
-                  >
-                    <Zap size={12} /> Load verdict instantly
-                  </button>
-                  <button
-                    className="btn-glass inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-[#eef0f3]/85"
-                    onClick={() => openNameRunModal("rescan", `${fileName || "Model"} Re-scan`)}
-                  >
-                    <RefreshCw size={12} /> Re-scan anyway
-                  </button>
-                </div>
-              </div>
-            )}
-
             {phase === "ready" && (
               <div className="glass-soft animate-fade-in mt-4 rounded-2xl p-4">
                 <p className="flex items-center gap-2 text-[13px] font-semibold text-[#eef0f3]/90">
-                  <ShieldAlert size={13.5} className="text-amber-300" /> No cache entry — first
-                  scan for {fileName}
+                  <ShieldAlert size={13.5} className="text-amber-300" /> Ready to inspect {fileName}
                 </p>
                 <p className="mt-1.5 break-all font-mono text-[11px] text-[#eef0f3]/45">{sha}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2.5">
                   <button
                     className="btn-liquid inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold"
-                    onClick={() => openNameRunModal("local", fileName ? `Scan · ${fileName}` : "Local Model Run")}
+                    onClick={() => openNameRunModal(fileName ? `Scan · ${fileName}` : "Local Model Run")}
                   >
                     <FileDown size={14} /> Start scan
                   </button>
                   <span className="text-[11.5px] text-[#eef0f3]/40">
-                    Verdict is simulated client-side until the real backend is wired.
+                    The local server inspects SafeTensors and plain Pickle files without loading them.
                   </span>
                 </div>
               </div>
@@ -441,84 +304,12 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
             </div>
 
             {tree && (
-              <div className="animate-fade-in mt-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs text-[#eef0f3]/50">
-                    {tree.length} files · SHA-256 resolved from LFS pointers
-                  </span>
-                  <button onClick={toggleAll} className="btn-ghost !px-2 !py-1 text-[11.5px] text-[#eef0f3]/70 hover:text-white">
-                    {selectedFiles.size === tree.length ? "Deselect all" : "Select all"}
-                  </button>
-                </div>
-                
-                <div className="nice-scroll flex max-h-60 flex-col gap-1 overflow-y-auto pr-1">
-                  {tree.map((f) => (
-                    <div
-                      key={f.path}
-                      onClick={() => toggleFile(f.path)}
-                      className={`glass-soft flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 transition-all duration-300 ease-out ${
-                        selectedFiles.has(f.path)
-                          ? "border-teal-500/40 bg-teal-500/10 shadow-[inset_0_0_15px_rgba(20,184,166,0.1)]"
-                          : "border-transparent hover:bg-white/[0.06]"
-                      }`}
-                    >
-                      {/* Checkbox */ }
-                      <div className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors duration-300 ${
-                        selectedFiles.has(f.path) ? "border-teal-400 bg-teal-500/20 text-teal-300" : "border-white/20 bg-black/20"
-                      }`}>
-                        {selectedFiles.has(f.path) && <Check size={12} strokeWidth={3} />}
-                      </div>
-
-                      <span className={`min-w-0 flex-1 truncate font-mono text-[12px] transition-colors ${selectedFiles.has(f.path) ? "text-teal-50 font-bold" : "text-[#eef0f3]/85"}`}>
-                        {f.path}
-                      </span>
-                      <span className="hidden font-mono text-[10.5px] text-[#eef0f3]/35 sm:inline">
-                        {f.lfsOid.slice(0, 10)}…
-                      </span>
-                      <span className="text-[11px] text-[#eef0f3]/45">
-                        {f.sizeMB >= 1024 ? `${(f.sizeMB / 1024).toFixed(2)} GB` : `${f.sizeMB} MB`}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          f.precheck === "malicious"
-                            ? "bg-[#c87a86]/15 text-[#d4969e]"
-                            : f.precheck === "review"
-                              ? "bg-amber-400/15 text-amber-200"
-                              : f.precheck === "safe"
-                                ? "bg-emerald-400/15 text-emerald-200"
-                                : "bg-white/[0.08] text-[#eef0f3]/55"
-                        }`}
-                      >
-                        {f.precheck === "safe" ? "safe" : f.precheck}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Batch Action Bar */}
-                <div className="mt-3 flex flex-col gap-2">
-                  {confirmBatch ? (
-                    <div className="animate-pop glass-soft flex items-center justify-between gap-3 rounded-xl border border-teal-500/30 bg-teal-500/10 p-3 shadow-[0_0_15px_rgba(20,184,166,0.15)]">
-                      <div className="text-[12.5px] text-teal-100">
-                        <span className="font-bold">Queue {selectedFiles.size} files for scanning?</span>
-                        <p className="text-[11px] text-teal-200/70 mt-0.5">They will be added to your workstation queue.</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => setConfirmBatch(false)} className="btn-ghost !px-3 !py-1.5 !text-xs !border-teal-500/30 !text-teal-200 hover:!bg-teal-500/20">Cancel</button>
-                        <button onClick={executeBatchScan} className="btn-liquid !bg-teal-600 !px-4 !py-1.5 !text-xs font-bold text-white shadow-[0_0_10px_rgba(20,184,166,0.4)]">Confirm</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      disabled={selectedFiles.size === 0}
-                      onClick={() => setConfirmBatch(true)}
-                      className="btn-liquid flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-semibold disabled:opacity-50 transition-all duration-300"
-                    >
-                      <ListPlus size={16} /> Scan {selectedFiles.size} file{selectedFiles.size !== 1 ? 's' : ''}
-                    </button>
-                  )}
-                </div>
-
+              <div className="mt-4 space-y-2 text-sm text-[#eef0f3]/70">
+                <p>{sampleTree ? "Sample repository preview" : "Repository metadata preview"}</p>
+                <p className="text-xs">Download a model file and choose Local File to inspect it.</p>
+                <ul className="max-h-56 space-y-1 overflow-y-auto">
+                  {tree.map((file) => <li key={file.path} className="truncate font-mono text-xs">{file.path}</li>)}
+                </ul>
               </div>
             )}
           </div>
@@ -528,7 +319,7 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
       {pendingRun && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
-          onClick={() => setPendingRun(null)}
+          onClick={() => setPendingRun(false)}
         >
           <div
             role="dialog"
@@ -556,7 +347,7 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
               onChange={(e) => setRunName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") confirmAndSaveRun();
-                if (e.key === "Escape") setPendingRun(null);
+                if (e.key === "Escape") setPendingRun(false);
               }}
               placeholder="e.g. Qwen2.5 LoRA Audit"
               className="glass-soft mt-4 h-10 w-full rounded-xl px-3 text-sm text-[#eef0f3] outline-none placeholder:text-[#eef0f3]/35 focus:border-sky-400/50"
@@ -565,7 +356,7 @@ function IntakeBody({ onClose }: { onClose: () => void }) {
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPendingRun(null)}
+                onClick={() => setPendingRun(false)}
                 className="btn-glass h-9 rounded-xl px-4 text-xs font-medium text-[#eef0f3]/75"
               >
                 Cancel

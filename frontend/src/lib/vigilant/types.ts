@@ -1,5 +1,7 @@
 /* Vigilant — core domain types */
 
+import type { UploadReport } from "./upload";
+
 export type ModelFormat =
   | "PICKLE"
   | "KERAS"
@@ -130,6 +132,8 @@ export interface ErrorState {
 
 export interface Artifact {
   id: string;
+  source?: "upload" | "sample";
+  uploadReport?: UploadReport;
   name: string;
   format: ModelFormat;
   ext: string;
